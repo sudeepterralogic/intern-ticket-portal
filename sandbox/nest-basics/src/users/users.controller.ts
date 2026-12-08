@@ -40,6 +40,15 @@ export class UsersController {
     return this.usersService.findAll(query);
   }
 
+  // GET /users/agents -> every agent's id + name (for the "Assigned To" filter).
+  // Open to every logged-in role; sends NO email, username or password.
+  // Must stay above @Get(':id'), or "agents" would be read as an id.
+  @Get('agents')
+  @Roles(UserRole.ADMIN, UserRole.AGENT, UserRole.USER)
+  listAgentNames() {
+    return this.usersService.listAgentNames();
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.findOne(id);

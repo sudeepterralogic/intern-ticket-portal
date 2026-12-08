@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { HealthModule } from './health/health.module.js';
+import { AuditModule } from './audit/audit.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,8 @@ import { HealthModule } from './health/health.module.js';
     TicketsModule,
     CategoriesModule,
     HealthModule,
+    // Audit trail: logs every POST / PUT / PATCH / DELETE, and GET /audit-logs (Admin)
+    AuditModule,
   ],
   providers: [
     // Global guards run in THIS order for every request:

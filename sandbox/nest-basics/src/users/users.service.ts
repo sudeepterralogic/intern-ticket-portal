@@ -33,6 +33,15 @@ export class UsersService {
     private readonly prisma: PrismaService,
   ) {}
 
+  // GET /users/agents -> all agents, only id / name / isActive, A-Z by name
+  listAgentNames() {
+    return this.prisma.user.findMany({
+      where: { role: 'Agent' },
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   // GET /users?page=1&limit=10&search=john&role=Agent
   async findAll(query: ListUsersQueryDto) {
     const { page, limit, search, role } = query;

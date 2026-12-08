@@ -24,6 +24,9 @@ model User {
 
   createdTickets  Ticket[] @relation("TicketCreator")
   assignedTickets Ticket[] @relation("TicketAssignee")
+  replies         TicketReply[] @relation("ReplyAuthor")
+  attachments     TicketAttachment[] @relation("AttachmentUploader")
+  auditLogs       AuditLog[] @relation("AuditUser")
   refreshTokens   RefreshToken[]
 
   createdAt DateTime @default(now())
@@ -58,6 +61,9 @@ model Category {
 enum TicketStatus {
   OPEN
   IN_PROGRESS
+  WAITING_ON_AGENT // a User or Admin replied -> agent's turn
+  WAITING_ON_USER // the agent answered a User -> user's turn
+  WAITING_ON_ADMIN // the agent answered an Admin -> admin's turn
   CLOSED
 }
 
@@ -68,7 +74,8 @@ enum TicketPriority {
 }
 
 model Ticket {
-  id          Int            @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
+  ticketNumber String  @unique @db.VarChar(20)
   title       String
   description String         @db.Text
   status      TicketStatus   @default(OPEN)
@@ -80,8 +87,96 @@ model Ticket {
   assignedToId Int?
   assignedTo   User? @relation("TicketAssignee", fields: [assignedToId], references: [id])
 
+  // Work period the user picks for the ticket (date only, optional)
+  fromDate DateTime? @db.Date
+  toDate   DateTime? @db.Date
+
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   category   Category? @relation(fields: [categoryId], references: [id])
   categoryId Int?
+
+  // The conversation on this ticket
+  replies TicketReply[]
+
+  // Files attached to this ticket
+  attachments TicketAttachment[]
+}
+
+// One message in a ticket's conversation
+model TicketReply {
+  id      Int    @id @default(autoincrement())
+  message String @db.Text
+
+  // Deleting a ticket also deletes its replies
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  // Who wrote it (always the logged-in user, never sent by the client)
+  authorId Int
+  author   User @relation("ReplyAuthor", fields: [authorId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// One uploaded file on a ticket. The file itself is in uploads/<storedName>.
+model TicketAttachment {
+  id           Int    @id @default(autoincrement())
+  originalName String @db.VarChar(255) // "photo.jpg" (shown to people)
+  storedName   String @unique @db.VarChar(100) // "3f2a...c1.jpg" (random name on disk)
+  mimeType     String @db.VarChar(100) // "image/jpeg"
+  size         Int // bytes
+
+  // Deleting a ticket also deletes its attachment rows
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  // Who uploaded it (always the logged-in user)
+  uploadedById Int
+  uploadedBy   User @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+// What kind of change an audit row records (from the HTTP method)
+enum AuditAction {
+  CREATE // POST
+  UPDATE // PUT / PATCH
+  DELETE // DELETE
+}
+
+// One line in the audit trail: who changed what, how it looked before/after, and when.
+// Written automatically by AuditInterceptor for POST / PUT / PATCH / DELETE (never GET).
+model AuditLog {
+  id Int @id @default(autoincrement())
+
+  // WHO. userName is a copy, so the row still reads well if the user is deleted later
+  userId   Int?
+  user     User?   @relation("AuditUser", fields: [userId], references: [id], onDelete: SetNull)
+  userName String? @db.VarChar(191)
+
+  // WHAT
+  action   AuditAction
+  method   String      @db.VarChar(10) // "PATCH"
+  path     String      @db.VarChar(255) // "/api/tickets/TK-000002/status"
+  entity   String      @db.VarChar(50) // "Ticket", "User", "Category", "Attachment"
+  entityId String?     @db.VarChar(50) // "TK-000002", "5"
+
+  // BEFORE / AFTER (JSON; passwords and tokens are removed first)
+  before Json?
+  after  Json?
+
+  statusCode Int
+
+  // WHEN
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entity])
+  @@index([createdAt])
 }
