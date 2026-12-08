@@ -1,12 +1,40 @@
 
 export type UserRole = "Admin" | "Agent" | "User";
 
-export type TicketStatus = "Open" | "In Progress" | "Closed";
+export type TicketStatus =
+  | "Open"
+  | "In Progress"
+  | "Waiting on Agent" // a User or Admin replied -> agent's turn
+  | "Waiting on User" // the agent answered a User -> user's turn
+  | "Waiting on Admin" // the agent answered an Admin -> admin's turn
+  | "Closed";
+
+// One message in a ticket's conversation
+export type TicketReply = {
+  id: number;
+  message: string;
+  authorName: string;
+  authorRole: UserRole;
+  createdAt: string; // ISO date-time from the backend
+};
+
+// A file attached to a ticket (the file itself is downloaded via the API)
+export type TicketAttachment = {
+  id: number;
+  originalName: string; // "photo.jpg"
+  mimeType: string; // "image/jpeg"
+  size: number; // bytes
+  createdAt: string;
+  uploadedBy: string; // name of who uploaded it
+  uploadedById: number; // used to show "Delete" only to the uploader (and Admin)
+};
 
 export type TicketPriority = "Low" | "Medium" | "High";
 
 export type Ticket = {
-  id: number;
+  id: number;                  // real database id (used for API calls and links)
+  ticketNo: number;            // number shown on screen: 1, 2, 3... with no gaps
+  ticketNumber: string;        // ticket number saved in the database, e.g. TK-000001
   title: string;
   description: string;
   status: TicketStatus;
@@ -14,13 +42,23 @@ export type Ticket = {
   assignedTo: string;          // agent's name, or "Unassigned"
   assignedToId: number | null; // null when the ticket is unassigned
   createdBy: string;
-  createdAt: string;
+  createdAt: string;           // date the ticket was created
+  updatedAt: string;           // date the ticket was last changed
+  fromDate: string | null;     // work period start, "YYYY-MM-DD" (null = not set)
+  toDate: string | null;       // work period end, "YYYY-MM-DD" (null = not set)
   category?: string;
 };
 
 export type Category = {
   id: number;
   name: string;
+};
+
+// What PATCH /api/tickets/:ticketNumber/dates accepts.
+// Only the date that changed is sent; null clears it.
+export type TicketDatesInput = {
+  fromDate?: string | null;
+  toDate?: string | null;
 };
 
 // What the Create Ticket form sends to POST /api/tickets.
@@ -55,3 +93,41 @@ export type CreateUserInput = {
 // What the Edit form sends to PUT /api/users/:id.
 // Every field is optional: only the changed fields are sent.
 export type UpdateUserInput = Partial<CreateUserInput>;
+
+// ---------- Audit log (GET /api/audit-logs, Admin only) ----------
+
+export type AuditAction = "CREATE" | "UPDATE" | "DELETE";
+
+// One row of the audit trail, exactly as the backend sends it
+export type AuditLog = {
+  id: number;
+  userId: number | null;
+  userName: string | null;
+  action: AuditAction;
+  method: string;          // POST / PUT / PATCH / DELETE
+  path: string;            // e.g. /api/tickets/TK-000016/status
+  entity: string;          // Ticket / User / Category / Attachment
+  entityId: string | null; // e.g. TK-000016 or "36"
+  before: unknown;         // the record BEFORE the change (null for a create)
+  after: unknown;          // the answer AFTER the change
+  statusCode: number;
+  createdAt: string;       // ISO date
+};
+
+// One page of logs + how many there are in total
+export type AuditLogPage = {
+  items: AuditLog[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+// Filters for GET /api/audit-logs (undefined = no filter)
+export type AuditLogFilters = {
+  userId?: number;
+  action?: AuditAction;
+  from?: string; // YYYY-MM-DD
+  to?: string;   // YYYY-MM-DD
+  page?: number;
+  limit?: number;
+};

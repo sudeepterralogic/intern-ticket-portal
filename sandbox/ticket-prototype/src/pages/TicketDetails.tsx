@@ -4,6 +4,8 @@ import AssignSelect, { type AgentsState } from "../components/AssignSelect";
 import StatusSelect from "../components/StatusSelect";
 import { Person } from "../components/Avatar";
 import Icon from "../components/Icon";
+import Conversation from "../components/Conversation";
+import Attachments from "../components/Attachments";
 import { useAppSelector } from "../store/hooks";
 import { selectCurrentUser } from "../store/authSlice";
 
@@ -13,6 +15,8 @@ type Props = {
   onUpdateStatus: (id: number, status: TicketStatus) => Promise<string | null>;
   agentsState: AgentsState;
   onAssign: (ticketId: number, agentId: number | null) => Promise<string | null>;
+  // Called after a reply, with the ticket's new status
+  onTicketChange: (ticket: Ticket) => void;
   onBack: () => void;
 };
 
@@ -22,6 +26,7 @@ function TicketDetails({
   onUpdateStatus,
   agentsState,
   onAssign,
+  onTicketChange,
   onBack,
 }: Props) {
   const currentUserId = useAppSelector(selectCurrentUser)?.id;
@@ -38,7 +43,7 @@ function TicketDetails({
 
       <div className="page-header">
         <div>
-          <p className="ticket-id">Ticket #{ticket.id}</p>
+          <p className="ticket-id">{ticket.ticketNumber}</p>
           <h1>{ticket.title}</h1>
         </div>
         <div className="header-badges">
@@ -48,9 +53,15 @@ function TicketDetails({
       </div>
 
       <div className="details-layout">
-        <div className="card">
-          <h3 className="card-title">Description</h3>
-          <p className="description">{ticket.description}</p>
+        <div className="details-main">
+          <div className="card">
+            <h3 className="card-title">Description</h3>
+            <p className="description">{ticket.description}</p>
+          </div>
+
+          <Attachments ticket={ticket} />
+
+          <Conversation ticket={ticket} onTicketChange={onTicketChange} />
         </div>
 
         <aside className="card details-side">

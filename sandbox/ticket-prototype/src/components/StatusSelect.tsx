@@ -7,7 +7,14 @@ type Props = {
   onUpdateStatus: (ticketId: number, status: TicketStatus) => Promise<string | null>;
 };
 
-const STATUSES: TicketStatus[] = ["Open", "In Progress", "Closed"];
+const STATUSES: TicketStatus[] = [
+  "Open",
+  "In Progress",
+  "Waiting on Agent",
+  "Waiting on User",
+  "Waiting on Admin",
+  "Closed",
+];
 
 // Shown to the Admin, and to the Agent the ticket is assigned to.
 // Saves the status on the backend (PATCH /tickets/:id/status).

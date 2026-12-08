@@ -2,7 +2,7 @@ import TicketForm from "../components/TicketForm";
 import type { CreateTicketInput } from "../types/ticket";
 
 type Props = {
-  onAddTicket: (ticket: CreateTicketInput) => Promise<string | null>;
+  onAddTicket: (ticket: CreateTicketInput, files: File[]) => Promise<string | null>;
 };
 
 function CreateTicket({ onAddTicket }: Props) {

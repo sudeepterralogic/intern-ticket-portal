@@ -1,11 +1,16 @@
 
 import type {
+  AuditLogFilters,
+  AuditLogPage,
   Category,
   CreateTicketInput,
   CreateUserInput,
   ManagedUser,
   Ticket,
+  TicketAttachment,
+  TicketDatesInput,
   TicketPriority,
+  TicketReply,
   TicketStatus,
   UpdateUserInput,
   UserRole,
@@ -53,12 +58,18 @@ export async function logoutUser(): Promise<void> {
 const STATUS_LABELS: Record<string, TicketStatus> = {
   OPEN: 'Open',
   IN_PROGRESS: 'In Progress',
+  WAITING_ON_AGENT: 'Waiting on Agent',
+  WAITING_ON_USER: 'Waiting on User',
+  WAITING_ON_ADMIN: 'Waiting on Admin',
   CLOSED: 'Closed',
 };
 
 const STATUS_TO_API: Record<TicketStatus, string> = {
   Open: 'OPEN',
   'In Progress': 'IN_PROGRESS',
+  'Waiting on Agent': 'WAITING_ON_AGENT',
+  'Waiting on User': 'WAITING_ON_USER',
+  'Waiting on Admin': 'WAITING_ON_ADMIN',
   Closed: 'CLOSED',
 };
 
@@ -77,19 +88,70 @@ const PRIORITY_LABELS: Record<string, TicketPriority> = {
 // A ticket exactly as the backend returns it
 type ApiTicket = {
   id: number;
+  ticketNo: number;
+  ticketNumber: string;
   title: string;
   description: string;
   status: string;
   priority: string;
   createdAt: string;
+  updatedAt: string;
+  fromDate: string | null; // e.g. "2026-11-25T00:00:00.000Z"
+  toDate: string | null;
   createdBy: { id: number; name: string; email: string };
   assignedTo: { id: number; name: string; email: string } | null;
   category: Category | null;
+  // Only sent for ONE ticket (GET /tickets/:ticketNumber and replies)
+  replies?: ApiReply[];
+  // Only sent for ONE ticket too (file names; the files come from /attachments/:id)
+  attachments?: ApiAttachment[];
 };
+
+// A reply exactly as the backend returns it
+type ApiReply = {
+  id: number;
+  message: string;
+  createdAt: string;
+  author: { id: number; name: string; role: UserRole };
+};
+
+function toReply(r: ApiReply): TicketReply {
+  return {
+    id: r.id,
+    message: r.message,
+    authorName: r.author.name,
+    authorRole: r.author.role,
+    createdAt: r.createdAt,
+  };
+}
+
+// An attachment exactly as the backend returns it
+type ApiAttachment = {
+  id: number;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  uploadedBy: { id: number; name: string; role: UserRole };
+};
+
+function toAttachment(a: ApiAttachment): TicketAttachment {
+  return {
+    id: a.id,
+    originalName: a.originalName,
+    mimeType: a.mimeType,
+    size: a.size,
+    createdAt: a.createdAt,
+    uploadedBy: a.uploadedBy.name,
+    uploadedById: a.uploadedBy.id,
+  };
+}
 
 function toTicket(t: ApiTicket): Ticket {
   return {
     id: t.id,
+    ticketNo: t.ticketNo,
+    ticketNumber: t.ticketNumber,
     title: t.title,
     description: t.description,
     status: STATUS_LABELS[t.status] ?? 'Open',
@@ -98,15 +160,63 @@ function toTicket(t: ApiTicket): Ticket {
     assignedToId: t.assignedTo?.id ?? null,
     createdBy: t.createdBy.name,
     createdAt: new Date(t.createdAt).toLocaleDateString(),
+    updatedAt: new Date(t.updatedAt).toLocaleDateString(),
+    // Keep only "YYYY-MM-DD" - that is what <input type="date"> uses
+    fromDate: t.fromDate ? t.fromDate.slice(0, 10) : null,
+    toDate: t.toDate ? t.toDate.slice(0, 10) : null,
     category: t.category?.name,
   };
 }
 
+// GET /tickets returns one page: { items, total, page, limit }
+type TicketPage = {
+  items: ApiTicket[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
 // GET /tickets -> the backend already filters by role
 // (User: own tickets, Agent: assigned tickets, Admin: all)
+// Asks for the biggest page (100) so the list shows every ticket for now.
 export async function getTickets(): Promise<Ticket[]> {
-  const { data } = await http.get<ApiTicket[]>('/tickets');
-  return data.map(toTicket);
+  const { data } = await http.get<TicketPage>('/tickets', {
+    params: { limit: 100 },
+  });
+  return data.items.map(toTicket);
+}
+
+// The filters on the All Tickets page. Empty values are not sent.
+export type TicketFilters = {
+  search?: string;
+  ticketNumber?: string;
+  title?: string;
+  status?: TicketStatus;
+  priority?: TicketPriority;
+  fromDate?: string; // YYYY-MM-DD
+  toDate?: string; // YYYY-MM-DD
+  assignedTo?: string; // agent id, or "unassigned"
+};
+
+// GET /tickets?ticketNumber=&title=&status=&priority=&fromDate=&toDate=&assignedTo=&search=
+// The backend does all the filtering and returns the matching tickets.
+export async function searchTickets(
+  filters: TicketFilters,
+): Promise<{ tickets: Ticket[]; total: number }> {
+  const { data } = await http.get<TicketPage>('/tickets', {
+    params: {
+      search: filters.search?.trim() || undefined,
+      ticketNumber: filters.ticketNumber?.trim() || undefined,
+      title: filters.title?.trim() || undefined,
+      status: filters.status ? STATUS_TO_API[filters.status] : undefined,
+      priority: filters.priority ? PRIORITY_TO_API[filters.priority] : undefined,
+      fromDate: filters.fromDate || undefined,
+      toDate: filters.toDate || undefined,
+      assignedTo: filters.assignedTo || undefined,
+      limit: 100,
+    },
+  });
+  return { tickets: data.items.map(toTicket), total: data.total };
 }
 
 // POST /tickets -> creates the ticket for the logged-in user
@@ -120,28 +230,129 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
   return toTicket(data);
 }
 
-// PATCH /tickets/:id/assign (Admin only) -> null unassigns the ticket.
+// PATCH /tickets/:ticketNumber/assign (Admin only) -> null unassigns the ticket.
 // Returns the updated ticket, including the assigned agent's name.
 export async function assignTicket(
-  id: number,
+  ticketNumber: string,
   assignedToId: number | null,
 ): Promise<Ticket> {
-  const { data } = await http.patch<ApiTicket>(`/tickets/${id}/assign`, {
+  const { data } = await http.patch<ApiTicket>(`/tickets/${ticketNumber}/assign`, {
     assignedTo: assignedToId,
   });
   return toTicket(data);
 }
 
-// PATCH /tickets/:id/status (Admin, or the Agent the ticket is assigned to).
+// PATCH /tickets/:ticketNumber/status (Admin, or the Agent the ticket is assigned to).
 // Returns the updated ticket.
 export async function updateTicketStatus(
-  id: number,
+  ticketNumber: string,
   status: TicketStatus,
 ): Promise<Ticket> {
-  const { data } = await http.patch<ApiTicket>(`/tickets/${id}/status`, {
+  const { data } = await http.patch<ApiTicket>(`/tickets/${ticketNumber}/status`, {
     status: STATUS_TO_API[status],
   });
   return toTicket(data);
+}
+
+// PATCH /tickets/:ticketNumber/dates -> saves the ticket's From Date / To Date.
+// Returns the updated ticket.
+export async function updateTicketDates(
+  ticketNumber: string,
+  dates: TicketDatesInput,
+): Promise<Ticket> {
+  const { data } = await http.patch<ApiTicket>(`/tickets/${ticketNumber}/dates`, dates);
+  return toTicket(data);
+}
+
+// ---------- Replies (the conversation on a ticket) ----------
+
+export type TicketWithReplies = {
+  ticket: Ticket;
+  replies: TicketReply[];
+  attachments: TicketAttachment[];
+};
+
+function toTicketWithReplies(data: ApiTicket): TicketWithReplies {
+  return {
+    ticket: toTicket(data),
+    replies: (data.replies ?? []).map(toReply),
+    attachments: (data.attachments ?? []).map(toAttachment),
+  };
+}
+
+// GET /tickets/:ticketNumber -> the ticket, its replies and its attachments (oldest first)
+export async function getTicketWithReplies(ticketNumber: string): Promise<TicketWithReplies> {
+  const { data } = await http.get<ApiTicket>(`/tickets/${ticketNumber}`);
+  return toTicketWithReplies(data);
+}
+
+// POST /tickets/:ticketNumber/replies -> saves the reply; the backend also
+// moves the status: User/Admin reply -> Waiting on Agent;
+// Agent reply -> Waiting on User or Waiting on Admin (whoever wrote last)
+export async function replyToTicket(
+  ticketNumber: string,
+  message: string,
+): Promise<TicketWithReplies> {
+  const { data } = await http.post<ApiTicket>(`/tickets/${ticketNumber}/replies`, { message });
+  return toTicketWithReplies(data);
+}
+
+// ---------- Attachments ----------
+
+// POST /tickets/:ticketNumber/attachments -> uploads ONE file (form-data, field "file").
+// Backend rules: .jpg .jpeg .png .pdf .mp4, max 10 MB (else 400); no access -> 403.
+export async function uploadAttachment(
+  ticketNumber: string,
+  file: File,
+): Promise<TicketAttachment> {
+  const form = new FormData();
+  form.append('file', file); // "file" = the field name the backend expects
+
+  const { data } = await http.post<ApiAttachment>(
+    `/tickets/${ticketNumber}/attachments`,
+    form,
+    // Our axios instance defaults to JSON. This makes it send real form-data
+    // (the browser adds the multipart "boundary" by itself).
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  );
+  return toAttachment(data);
+}
+
+// DELETE /attachments/:id -> removes the file (Admin, or the person who uploaded it)
+export async function deleteAttachment(id: number): Promise<void> {
+  await http.delete(`/attachments/${id}`);
+}
+
+// GET /attachments/:id -> the file's bytes (with the login token), for preview or download.
+// mimeType (e.g. "application/pdf") tells the browser how to show it.
+export async function getAttachmentBlob(id: number, mimeType?: string): Promise<Blob> {
+  const { data } = await http.get<Blob>(`/attachments/${id}`, { responseType: 'blob' });
+  return mimeType ? new Blob([data], { type: mimeType }) : data;
+}
+
+// GET /attachments/:id -> downloads the file and saves it with its real name.
+// (A plain <a href> would not send the login token, so it would get 401.)
+export async function downloadAttachment(id: number, fileName: string): Promise<void> {
+  const data = await getAttachmentBlob(id);
+
+  const url = URL.createObjectURL(data); // a temporary link to the file in memory
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // free the memory
+}
+
+// An agent's public info (no email / username)
+export type AgentName = { id: number; name: string; isActive: boolean };
+
+// GET /users/agents -> every agent in the database, A-Z.
+// Works for every role (Admin, Agent, User); used by the "Assigned To" filter.
+export async function getAgentNames(): Promise<AgentName[]> {
+  const { data } = await http.get<AgentName[]>('/users/agents');
+  return data;
 }
 
 // GET /categories (public route)
@@ -195,4 +406,14 @@ export async function updateUser(
 
 export async function deleteUser(id: number): Promise<void> {
   await http.delete(`/users/${id}`);
+}
+
+// ---------- Audit log (Admin) ----------
+
+// GET /audit-logs?userId=1&action=UPDATE&from=2026-12-01&to=2026-12-01&page=1&limit=20
+// -> { items, total, page, limit }, newest first.
+// axios builds the "?..." part from `params` and leaves out undefined values.
+export async function getAuditLogs(filters: AuditLogFilters): Promise<AuditLogPage> {
+  const { data } = await http.get<AuditLogPage>('/audit-logs', { params: filters });
+  return data;
 }
