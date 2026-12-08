@@ -1,5 +1,5 @@
 import type { Ticket, TicketStatus } from "../types/ticket";
-import { PriorityBadge } from "../components/StatusBadge";
+import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
 import { Person } from "../components/Avatar";
 import Icon, { type IconName } from "../components/Icon";
 
@@ -8,18 +8,31 @@ type Props = {
   onSelect: (ticket: Ticket) => void;
 };
 
-const COLUMNS: { status: TicketStatus; icon: IconName; tone: string }[] = [
-  { status: "Open", icon: "open", tone: "info" },
-  { status: "In Progress", icon: "progress", tone: "warning" },
-  { status: "Closed", icon: "closed", tone: "success" },
+// Each board column can hold more than one status.
+// "In Progress" also holds the two "Waiting on..." statuses from replies.
+const COLUMNS: { title: string; statuses: TicketStatus[]; icon: IconName; tone: string }[] = [
+  { title: "Open", statuses: ["Open"], icon: "open", tone: "info" },
+  {
+    title: "In Progress",
+    statuses: ["In Progress", "Waiting on Agent", "Waiting on User", "Waiting on Admin"],
+    icon: "progress",
+    tone: "warning",
+  },
+  { title: "Closed", statuses: ["Closed"], icon: "closed", tone: "success" },
 ];
 
 function Dashboard({ tickets, onSelect }: Props) {
-  const count = (status: TicketStatus) => tickets.filter((t) => t.status === status).length;
+  const inColumn = (statuses: TicketStatus[]) =>
+    tickets.filter((t) => statuses.includes(t.status));
 
   const stats: { label: string; value: number; icon: IconName; tone: string }[] = [
     { label: "Total Tickets", value: tickets.length, icon: "ticket", tone: "primary" },
-    ...COLUMNS.map((c) => ({ label: c.status, value: count(c.status), icon: c.icon, tone: c.tone })),
+    ...COLUMNS.map((c) => ({
+      label: c.title,
+      value: inColumn(c.statuses).length,
+      icon: c.icon,
+      tone: c.tone,
+    })),
   ];
 
   return (
@@ -47,13 +60,13 @@ function Dashboard({ tickets, onSelect }: Props) {
 
       <div className="board">
         {COLUMNS.map((column) => {
-          const columnTickets = tickets.filter((ticket) => ticket.status === column.status);
+          const columnTickets = inColumn(column.statuses);
 
           return (
-            <div className="board-column" key={column.status}>
+            <div className="board-column" key={column.title}>
               <div className="board-column-header">
                 <span className={`column-dot tone-${column.tone}`} />
-                <h3>{column.status}</h3>
+                <h3>{column.title}</h3>
                 <span className="count-pill">{columnTickets.length}</span>
               </div>
 
@@ -68,10 +81,12 @@ function Dashboard({ tickets, onSelect }: Props) {
                     onClick={() => onSelect(ticket)}
                   >
                     <div className="board-card-top">
-                      <span className="ticket-id">#{ticket.id}</span>
+                      <span className="ticket-id">{ticket.ticketNumber}</span>
                       <PriorityBadge priority={ticket.priority} />
                     </div>
                     <p className="board-card-title">{ticket.title}</p>
+                    {/* Show which "Waiting on..." it is inside the In Progress column */}
+                    {ticket.status.startsWith("Waiting") && <StatusBadge status={ticket.status} />}
                     {ticket.category && <span className="tag">{ticket.category}</span>}
                     <div className="board-card-footer">
                       <Person

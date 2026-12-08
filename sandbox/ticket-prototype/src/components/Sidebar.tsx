@@ -17,7 +17,13 @@ function Sidebar({ page, role, onNavigate }: Props) {
     ...(role !== "Agent"
       ? [{ id: "create", label: "Create Ticket", icon: "plus" } as MenuItem]
       : []),
-    ...(role === "Admin" ? [{ id: "users", label: "Users", icon: "users" } as MenuItem] : []),
+    // Admin only (same rule as the /users and /audit-logs routes)
+    ...(role === "Admin"
+      ? [
+          { id: "users", label: "Users", icon: "users" } as MenuItem,
+          { id: "audit", label: "Audit Log", icon: "history" } as MenuItem,
+        ]
+      : []),
   ];
 
   // The details page belongs to "tickets" in the menu

@@ -2,10 +2,12 @@
 import { useEffect, useState } from "react";
 import type { Category, CreateTicketInput, TicketPriority } from "../types/ticket";
 import { getCategories } from "../services/api";
+import { ACCEPT, checkFile, formatSize } from "../utils/attachments";
 
 type Props = {
+  // Creates the ticket, then uploads the files.
   // Returns an error message, or null if the ticket was created.
-  onAddTicket: (ticket: CreateTicketInput) => Promise<string | null>;
+  onAddTicket: (ticket: CreateTicketInput, files: File[]) => Promise<string | null>;
 };
 
 const PRIORITIES: TicketPriority[] = ["Low", "Medium", "High"];
@@ -18,6 +20,29 @@ function TicketForm({ onAddTicket }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Files the user picked. They stay in the browser until "Create ticket":
+  // the upload needs the ticket number, which only exists after creating it.
+  const [files, setFiles] = useState<File[]>([]);
+
+  const addFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = ""; // so the same file can be picked again later
+
+    for (const file of picked) {
+      const problem = checkFile(file);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+
+    setError("");
+    setFiles((previous) => [...previous, ...picked]);
+  };
+
+  const removeFile = (index: number) =>
+    setFiles((previous) => previous.filter((_, i) => i !== index));
 
   // Load the categories for the dropdown from GET /api/categories
   useEffect(() => {
@@ -43,12 +68,15 @@ function TicketForm({ onAddTicket }: Props) {
     }
 
     setSubmitting(true);
-    const errorMessage = await onAddTicket({
-      title: title.trim(),
-      description: description.trim(),
-      priority,
-      categoryId,
-    });
+    const errorMessage = await onAddTicket(
+      {
+        title: title.trim(),
+        description: description.trim(),
+        priority,
+        categoryId,
+      },
+      files,
+    );
     setSubmitting(false);
 
     if (errorMessage) {
@@ -59,6 +87,7 @@ function TicketForm({ onAddTicket }: Props) {
     setTitle("");
     setDescription("");
     setPriority("Medium");
+    setFiles([]);
   };
 
   return (
@@ -122,11 +151,45 @@ function TicketForm({ onAddTicket }: Props) {
         </div>
       </div>
 
+      <div className="field">
+        <span className="field-label">Attachments (optional)</span>
+
+        <label className="file-drop">
+          <input type="file" multiple accept={ACCEPT} onChange={addFiles} disabled={submitting} />
+          <strong>Click to choose files</strong>
+          <span className="text-muted">JPG, PNG, PDF or MP4 · max 10 MB each</span>
+        </label>
+
+        {files.length > 0 && (
+          <ul className="file-list">
+            {files.map((file, index) => (
+              <li key={`${file.name}-${index}`}>
+                <span className="file-name">{file.name}</span>
+                <span className="text-muted">{formatSize(file.size)}</span>
+                <button
+                  type="button"
+                  className="file-remove"
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => removeFile(index)}
+                  disabled={submitting}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {error && <p className="alert alert-error">{error}</p>}
 
       <div className="form-actions">
         <button className="btn btn-primary" type="submit" disabled={submitting}>
-          {submitting ? "Creating..." : "Create ticket"}
+          {submitting
+            ? files.length > 0
+              ? "Creating & uploading..."
+              : "Creating..."
+            : "Create ticket"}
         </button>
       </div>
     </form>

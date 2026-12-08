@@ -15,8 +15,12 @@ import {
   updateUser,
 } from "../store/usersSlice";
 import Avatar from "../components/Avatar";
+import ConfirmModal from "../components/ConfirmModal";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 import Icon from "../components/Icon";
-import { RoleBadge } from "../components/StatusBadge";
+import Loading from "../components/Loading";
+import { RoleBadge, UserStatusBadge } from "../components/StatusBadge";
 
 // Reads users from the Redux store and changes them with thunks.
 // No API calls here: the thunks call services/api.ts (axios).
@@ -38,6 +42,11 @@ function Users() {
 
   // null = creating a new user; a user = editing that user
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
+
+  // The account waiting for delete confirmation (null = popup closed)
+  const [userToDelete, setUserToDelete] = useState<ManagedUser | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   // Load the list when the page opens (Admin only; the backend returns 403 otherwise)
   useEffect(() => {
@@ -142,17 +151,31 @@ function Users() {
     resetForm();
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this account?")) return;
+  const closeDeleteModal = () => {
+    setUserToDelete(null);
+    setDeleteError("");
+  };
+
+  const confirmDelete = async () => {
+    if (!userToDelete) return;
+
+    setIsDeleting(true);
+    setDeleteError("");
 
     try {
-      await dispatch(deleteUser(id)).unwrap();
+      await dispatch(deleteUser(userToDelete.id)).unwrap();
+      if (editingUser?.id === userToDelete.id) resetForm();
+      setUserToDelete(null);
     } catch (message) {
-      alert(String(message));
+      setDeleteError(String(message));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const isEditing = editingUser !== null;
+  // "idle" counts as loading so "No accounts yet" does not flash first
+  const isListLoading = listStatus === "idle" || listStatus === "loading";
 
   return (
     <section>
@@ -272,17 +295,20 @@ function Users() {
             <span className="count-pill">{users.length}</span>
           </div>
 
-          {listStatus === "loading" && <p className="field-hint pad">Loading users...</p>}
-          {listError && <p className="alert alert-error pad">{listError}</p>}
-
-          {users.length === 0 && listStatus !== "loading" ? (
-            <div className="empty-state">
-              <span className="empty-icon">
-                <Icon name="users" size={24} />
-              </span>
-              <p className="empty-title">No accounts yet</p>
-              <p className="text-muted">Create your first agent or user with the form.</p>
-            </div>
+          {isListLoading ? (
+            <Loading message="Loading users..." />
+          ) : listError ? (
+            <ErrorState
+              title="Couldn't load users"
+              message={listError}
+              onRetry={() => dispatch(fetchUsers())}
+            />
+          ) : users.length === 0 ? (
+            <EmptyState
+              icon="users"
+              title="No accounts yet"
+              message="Create your first agent or user with the form."
+            />
           ) : (
             <div className="table-container">
               <table>
@@ -291,6 +317,7 @@ function Users() {
                     <th>Name</th>
                     <th>Email</th>
                     <th>Role</th>
+                    <th>Status</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -312,6 +339,7 @@ function Users() {
                       </td>
                       <td className="text-muted">{user.email}</td>
                       <td><RoleBadge role={user.role} /></td>
+                      <td><UserStatusBadge active={user.isActive !== false} /></td>
                       <td className="cell-action">
                         {user.role !== "Admin" && (
                           <div className="row-actions">
@@ -329,7 +357,7 @@ function Users() {
                               className="icon-btn icon-btn-danger"
                               title="Delete"
                               aria-label={`Delete ${user.username}`}
-                              onClick={() => handleDelete(user.id)}
+                              onClick={() => setUserToDelete(user)}
                             >
                               <Icon name="trash" size={16} />
                             </button>
@@ -344,6 +372,17 @@ function Users() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={userToDelete !== null}
+        title="Delete account?"
+        message={`This will permanently delete "${userToDelete?.username ?? ""}".`}
+        confirmLabel="Delete"
+        loading={isDeleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={closeDeleteModal}
+      />
     </section>
   );
 }

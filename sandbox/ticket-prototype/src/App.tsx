@@ -15,6 +15,7 @@ import type {
   UserRole,
   TicketStatus,
   CreateTicketInput,
+  TicketDatesInput,
 } from "./types/ticket";
 
 import { useAppDispatch, useAppSelector } from "./store/hooks";
@@ -31,6 +32,8 @@ import {
   createTicket as createTicketApi,
   assignTicket as assignTicketApi,
   updateTicketStatus as updateTicketStatusApi,
+  updateTicketDates as updateTicketDatesApi,
+  uploadAttachment,
   getAssignableAgents,
 } from "./services/api";
 
@@ -39,6 +42,7 @@ import Dashboard from "./pages/Dashboard";
 import CreateTicket from "./pages/CreateTicket";
 import TicketDetails from "./pages/TicketDetails";
 import Users from "./pages/Users";
+import AuditLogs from "./pages/AuditLogs";
 
 import Sidebar from "./components/Sidebar";
 import Header from "./components/Header";
@@ -49,7 +53,7 @@ import Icon from "./components/Icon";
 import PrivateRoute from "./components/PrivateRoute";
 import PermissionRoute from "./components/PermissionRoute";
 
-type Page = "dashboard" | "tickets" | "create" | "details" | "users";
+type Page = "dashboard" | "tickets" | "create" | "details" | "users" | "audit";
 
 // Layout for all protected pages
 function AppLayout({
@@ -96,6 +100,7 @@ function TicketDetailsRoute({
   agentsState,
   onUpdateStatus,
   onAssign,
+  onTicketChange,
   onBack,
 }: {
   tickets: Ticket[];
@@ -107,6 +112,7 @@ function TicketDetailsRoute({
     ticketId: number,
     agentId: number | null
   ) => Promise<string | null>;
+  onTicketChange: (ticket: Ticket) => void;
   onBack: () => void;
 }) {
   const { ticketNo } = useParams();
@@ -130,6 +136,7 @@ function TicketDetailsRoute({
       onUpdateStatus={onUpdateStatus}
       agentsState={agentsState}
       onAssign={onAssign}
+      onTicketChange={onTicketChange}
       onBack={onBack}
     />
   );
@@ -171,6 +178,8 @@ function App() {
       setPage("details");
     } else if (path === "/users") {
       setPage("users");
+    } else if (path === "/audit-logs") {
+      setPage("audit");
     }
   }, [location.pathname]);
 
@@ -182,6 +191,7 @@ function App() {
       create: "/tickets/new",
       details: "/tickets",
       users: "/users",
+      audit: "/audit-logs",
     };
 
     navigate(paths[nextPage]);
@@ -262,26 +272,47 @@ function App() {
     }
   };
 
-  // Create ticket
+  // Create ticket, then upload its files one by one.
+  // (The upload needs the new ticket number, and the backend takes ONE file per request.)
   const addTicket = async (
-    input: CreateTicketInput
+    input: CreateTicketInput,
+    files: File[]
   ): Promise<string | null> => {
+    let savedTicket: Ticket;
     try {
-      const savedTicket = await createTicketApi(input);
-
-      setTickets((previous) => [
-        savedTicket,
-        ...previous,
-      ]);
-
-      navigate("/tickets");
-
-      return null;
+      savedTicket = await createTicketApi(input);
     } catch (error) {
       return error instanceof Error
         ? error.message
         : "Failed to create ticket.";
     }
+
+    setTickets((previous) => [
+      savedTicket,
+      ...previous,
+    ]);
+
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        await uploadAttachment(savedTicket.ticketNumber, file);
+      } catch (error) {
+        failed.push(`${file.name}: ${error instanceof Error ? error.message : "upload failed"}`);
+      }
+    }
+
+    if (failed.length > 0) {
+      // The ticket IS created, so don't keep the form (submitting again would
+      // make a duplicate). Open the ticket so the files can be tried again there.
+      window.alert(
+        `Ticket ${savedTicket.ticketNumber} was created, but some files were not uploaded:\n\n${failed.join("\n")}`
+      );
+      navigate(`/tickets/${savedTicket.id}`);
+      return null;
+    }
+
+    navigate("/tickets");
+    return null;
   };
 
   // Assign or unassign ticket
@@ -293,9 +324,15 @@ function App() {
       return "You are not allowed to do this.";
     }
 
+    // The backend finds tickets by their ticket number (TK-000001)
+    const target = tickets.find((ticket) => ticket.id === ticketId);
+    if (!target) {
+      return "Ticket not found.";
+    }
+
     try {
       const updatedTicket = await assignTicketApi(
-        ticketId,
+        target.ticketNumber,
         agentId
       );
 
@@ -324,8 +361,13 @@ function App() {
     id: number,
     status: TicketStatus
   ): Promise<string | null> => {
+    const target = tickets.find((ticket) => ticket.id === id);
+    if (!target) {
+      return "Ticket not found.";
+    }
+
     try {
-      const updatedTicket = await updateTicketStatusApi(id, status);
+      const updatedTicket = await updateTicketStatusApi(target.ticketNumber, status);
 
       setTickets((previous) =>
         previous.map((ticket) =>
@@ -339,6 +381,40 @@ function App() {
         ? error.message
         : "Failed to update status.";
     }
+  };
+
+  // Save a ticket's From Date / To Date -> PATCH /tickets/:ticketNumber/dates
+  const updateDates = async (
+    id: number,
+    dates: TicketDatesInput
+  ): Promise<string | null> => {
+    const target = tickets.find((ticket) => ticket.id === id);
+    if (!target) {
+      return "Ticket not found.";
+    }
+
+    try {
+      const updatedTicket = await updateTicketDatesApi(target.ticketNumber, dates);
+
+      setTickets((previous) =>
+        previous.map((ticket) =>
+          ticket.id === id ? updatedTicket : ticket
+        )
+      );
+
+      return null;
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Failed to save the dates.";
+    }
+  };
+
+  // Put an updated ticket into the list (e.g. new status after a reply)
+  const replaceTicket = (updated: Ticket) => {
+    setTickets((previous) =>
+      previous.map((ticket) => (ticket.id === updated.id ? updated : ticket))
+    );
   };
 
   // Open selected ticket
@@ -435,6 +511,7 @@ function App() {
                 <TicketList
                   tickets={tickets}
                   onSelect={selectTicket}
+                  onUpdateDates={updateDates}
                   assignment={
                     role === "Admin"
                       ? {
@@ -477,12 +554,14 @@ function App() {
                 agentsState={agentsState}
                 onUpdateStatus={updateStatus}
                 onAssign={assignTicket}
+                onTicketChange={replaceTicket}
                 onBack={() => navigate("/tickets")}
               />
             }
           />
 
-          {/* Only Admin can open Users */}
+          {/* Only Admin can open Users and the Audit Log
+              (anyone else is sent to /access-denied) */}
           <Route
             element={
               <PermissionRoute
@@ -496,6 +575,10 @@ function App() {
               element={
                 <Users />
               }
+            />
+            <Route
+              path="/audit-logs"
+              element={<AuditLogs />}
             />
           </Route>
         </Route>

@@ -46,7 +46,7 @@ export function toApiError(error: unknown, fallback = 'Something went wrong'): A
 
   if (axios.isAxiosError<NestErrorBody>(error)) {
     if (!error.response) {
-      return new ApiError(0, 'Unable to reach the server. Is the backend running?');
+      return new ApiError(0, "We can't reach the server right now. Please try again in a moment.");
     }
 
     const raw = error.response.data?.message;

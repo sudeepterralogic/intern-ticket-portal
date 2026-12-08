@@ -1,6 +1,7 @@
 import type { TicketPriority, TicketStatus, UserRole } from "../types/ticket";
 
-const toClass = (value: string) => value.toLowerCase().replace(" ", "-");
+// "Waiting on Agent" -> "waiting-on-agent" (replaces EVERY space)
+const toClass = (value: string) => value.toLowerCase().replace(/\s+/g, "-");
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
   return (
@@ -17,6 +18,15 @@ export function PriorityBadge({ priority }: { priority: TicketPriority }) {
 
 export function RoleBadge({ role }: { role: UserRole }) {
   return <span className={`badge role-${toClass(role)}`}>{role}</span>;
+}
+
+export function UserStatusBadge({ active }: { active: boolean }) {
+  return (
+    <span className={`badge ${active ? "status-active" : "status-inactive"}`}>
+      <span className="badge-dot" />
+      {active ? "Active" : "Inactive"}
+    </span>
+  );
 }
 
 export default StatusBadge;

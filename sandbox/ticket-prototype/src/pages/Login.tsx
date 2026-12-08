@@ -56,7 +56,7 @@ function Login() {
         <form className="login-form" onSubmit={handleSubmit}>
           <div>
             <h2>Welcome back</h2>
-            <p className="text-muted">Sign in to your account to continue.</p>
+            <p className="text-muted">Login in to your account to continue.</p>
           </div>
 
           <div className="field">
@@ -88,7 +88,7 @@ function Login() {
           {error && <p className="alert alert-error">{error}</p>}
 
           <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
-            {loading ? 'Signing in...' : 'Sign in'}
+            {loading ? 'Logning in...' : 'Login'}
           </button>
         </form>
       </div>
