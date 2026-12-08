@@ -61,3 +61,18 @@ export type Category = Prisma.CategoryModel
  * 
  */
 export type Ticket = Prisma.TicketModel
+/**
+ * Model TicketReply
+ * 
+ */
+export type TicketReply = Prisma.TicketReplyModel
+/**
+ * Model TicketAttachment
+ * 
+ */
+export type TicketAttachment = Prisma.TicketAttachmentModel
+/**
+ * Model AuditLog
+ * 
+ */
+export type AuditLog = Prisma.AuditLogModel

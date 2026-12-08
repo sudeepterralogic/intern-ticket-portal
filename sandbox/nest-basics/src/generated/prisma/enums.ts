@@ -21,6 +21,9 @@ export type UserRole = (typeof UserRole)[keyof typeof UserRole]
 export const TicketStatus = {
   OPEN: 'OPEN',
   IN_PROGRESS: 'IN_PROGRESS',
+  WAITING_ON_AGENT: 'WAITING_ON_AGENT',
+  WAITING_ON_USER: 'WAITING_ON_USER',
+  WAITING_ON_ADMIN: 'WAITING_ON_ADMIN',
   CLOSED: 'CLOSED'
 } as const
 
@@ -34,3 +37,12 @@ export const TicketPriority = {
 } as const
 
 export type TicketPriority = (typeof TicketPriority)[keyof typeof TicketPriority]
+
+
+export const AuditAction = {
+  CREATE: 'CREATE',
+  UPDATE: 'UPDATE',
+  DELETE: 'DELETE'
+} as const
+
+export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]
