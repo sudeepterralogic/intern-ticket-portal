@@ -12,6 +12,8 @@ import { join } from 'node:path';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { RedisService } from '../redis/redis.service.js';
+import { DASHBOARD_CACHE_PREFIX } from '../redis/cache-keys.js';
 
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 import { UpdateTicketDto } from './dto/update-ticket.dto.js';
@@ -98,7 +100,15 @@ const ticketWithReplies = {
 export class TicketsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {}
+
+  // A ticket changed -> the saved dashboard numbers are old now.
+  // Delete them for EVERY date range; the next GET /dashboard counts again.
+  // (Never throws.)
+  private clearDashboardCache() {
+    return this.redis.delByPrefix(DASHBOARD_CACHE_PREFIX);
+  }
 
   // Generate ticket number from database ID
   private generateTicketNumber(id: number): string {
@@ -139,6 +149,7 @@ export class TicketsService {
       });
     });
 
+    await this.clearDashboardCache();
     return ticket;
   }
 
@@ -261,11 +272,14 @@ export class TicketsService {
       throw new BadRequestException('From Date cannot be after To Date');
     }
 
-    return this.prisma.ticket.update({
+    const updated = await this.prisma.ticket.update({
       where: { id: ticket.id },
       data: { fromDate, toDate },
       include: ticketRelations,
     });
+
+    await this.clearDashboardCache();
+    return updated;
   }
 
   // Update ticket
@@ -314,6 +328,7 @@ export class TicketsService {
       include: ticketRelations,
     });
 
+    await this.clearDashboardCache();
     return updated;
   }
 
@@ -339,10 +354,17 @@ export class TicketsService {
 
     const updated = await this.prisma.ticket.update({
       where: { id: ticket.id },
-      data: { status },
+      data: {
+        status,
+        // CLOSED -> remember WHEN (keep the old time if it was already closed).
+        // Any other status (re-opened) -> no close time.
+        closedAt:
+          status === TicketStatus.CLOSED ? (ticket.closedAt ?? new Date()) : null,
+      },
       include: ticketRelations,
     });
 
+    await this.clearDashboardCache();
     return updated;
   }
 
@@ -400,6 +422,8 @@ export class TicketsService {
         data: { status: newStatus },
       }),
     ]);
+
+    await this.clearDashboardCache();
 
     // Return the ticket with all its replies
     return this.getTicket(ticketNumber);
@@ -516,13 +540,16 @@ export class TicketsService {
       }
     }
 
-    return this.prisma.ticket.update({
+    const updated = await this.prisma.ticket.update({
       where: { id: ticket.id },
       data: {
         assignedToId: assignedTo,
       },
       include: ticketRelations,
     });
+
+    await this.clearDashboardCache();
+    return updated;
   }
 
   // Delete ticket
@@ -541,6 +568,8 @@ export class TicketsService {
     await this.prisma.ticket.delete({
       where: { id: ticket.id },
     });
+
+    await this.clearDashboardCache();
 
     return {
       message: 'Ticket deleted successfully',

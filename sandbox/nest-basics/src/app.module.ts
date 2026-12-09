@@ -12,6 +12,8 @@ import { TicketsModule } from './tickets/tickets.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { RedisModule } from './redis/redis.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 
 @Module({
   imports: [
@@ -27,6 +29,10 @@ import { AuditModule } from './audit/audit.module.js';
     HealthModule,
     // Audit trail: logs every POST / PUT / PATCH / DELETE, and GET /audit-logs (Admin)
     AuditModule,
+    // Redis connection (global). If Redis is down the app keeps working.
+    RedisModule,
+    // GET /dashboard (Admin): ticket numbers, cached in Redis for 60 s
+    DashboardModule,
   ],
   providers: [
     // Global guards run in THIS order for every request:
