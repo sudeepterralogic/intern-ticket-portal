@@ -2,6 +2,8 @@
 import type {
   AuditLogFilters,
   AuditLogPage,
+  DashboardStats,
+  DateRange,
   Category,
   CreateTicketInput,
   CreateUserInput,
@@ -406,6 +408,15 @@ export async function updateUser(
 
 export async function deleteUser(id: number): Promise<void> {
   await http.delete(`/users/${id}`);
+}
+
+// ---------- Dashboard (Admin) ----------
+
+// GET /dashboard?from=2026-12-02&to=2026-12-08
+// -> live numbers for tickets created in that period (cached 60 s on the backend)
+export async function getDashboard(range: DateRange): Promise<DashboardStats> {
+  const { data } = await http.get<DashboardStats>('/dashboard', { params: range });
+  return data;
 }
 
 // ---------- Audit log (Admin) ----------

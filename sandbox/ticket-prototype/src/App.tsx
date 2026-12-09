@@ -473,6 +473,7 @@ function App() {
             element={
               <Dashboard
                 tickets={tickets}
+                role={role}
                 onSelect={selectTicket}
               />
             }

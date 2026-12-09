@@ -131,3 +131,20 @@ export type AuditLogFilters = {
   page?: number;
   limit?: number;
 };
+
+// ---------- Dashboard (GET /api/dashboard, Admin only) ----------
+
+// A period of whole days, e.g. { from: "2026-12-02", to: "2026-12-08" }
+export type DateRange = { from: string; to: string };
+
+// What GET /api/dashboard?from=&to= returns (numbers for tickets CREATED in the period)
+export type DashboardStats = {
+  from: string;
+  to: string;
+  totalTickets: number;
+  byStatus: Record<string, number>;   // { OPEN: 9, IN_PROGRESS: 3, ..., CLOSED: 6 }
+  byPriority: Record<string, number>; // { LOW: 5, MEDIUM: 11, HIGH: 2 }
+  perDay: { date: string; count: number }[]; // one entry per day, from -> to
+  avgResolution: { hours: number | null; closedTickets: number };
+  generatedAt: string;
+};

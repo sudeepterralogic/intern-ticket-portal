@@ -1492,3 +1492,63 @@ tbody tr.audit-details:hover { background: var(--surface-muted); }
   .audit-diff { grid-template-columns: 1fr; }
   .audit-filters .field { min-width: 0; flex: 1 1 140px; }
 }
+
+/* =========================================================
+   Live dashboard (Admin): date filter, KPI cards, charts
+   ========================================================= */
+
+.live-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.live-updating { font-size: 13px; color: var(--text-muted); }
+
+.date-range { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.date-range-field { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #334155; }
+.date-range-field .select-sm { min-width: 0; width: auto; }
+
+.live-body { transition: opacity 0.15s; }
+.live-body.is-loading { opacity: 0.55; }
+.live-body > .card { margin-bottom: 28px; } /* the "No tickets in this period" card */
+
+.metric-hint { font-size: 12px; color: var(--text-subtle); margin-top: 2px; }
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.chart-title { font-size: 15px; margin: 0; }
+.chart-sub { font-size: 13px; color: var(--text-muted); margin: 2px 0 12px; }
+
+.status-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; }
+.donut { position: relative; width: 180px; height: 180px; flex: none; margin: 0 auto; }
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none; /* let the tooltip work under it */
+}
+.donut-center strong { font-size: 28px; line-height: 1; }
+.donut-center span { font-size: 12px; color: var(--text-muted); }
+
+.chart-legend { list-style: none; margin: 0; padding: 0; flex: 1 1 200px; font-size: 13px; }
+.chart-legend li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.chart-legend li:last-child { border-bottom: none; }
+.chart-legend li.is-zero { color: var(--text-subtle); }
+.chart-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.chart-legend b { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.bar-chart { height: 260px; }
+
+.board-heading { font-size: 17px; margin: 0 0 12px; }
+
+@media (max-width: 1100px) {
+  .chart-grid { grid-template-columns: minmax(0, 1fr); }
+}
