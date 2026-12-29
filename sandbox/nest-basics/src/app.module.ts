@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
@@ -13,13 +15,21 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { RedisService } from './redis/redis.service.js';
+import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+
+    // Turns on @Cron() jobs, e.g. AutoCloseJob: checks every 15 min, and a ticket
+    // Waiting on User / Waiting on Admin with no activity for
+    // more than 7 days gets closed
+    ScheduleModule.forRoot(),
 
     PrismaModule,
     UsersModule,
@@ -33,6 +43,18 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
     RedisModule,
     // GET /dashboard (Admin): ticket numbers, cached in Redis for 60 s
     DashboardModule,
+    // GET /notifications, POST /notifications/:id/read (the bell)
+    NotificationsModule,
+    // Rate limit settings: 5 tries per 60 s, counted in Redis.
+    // NOT a global guard: only routes with @UseGuards(ThrottlerGuard)
+    // are limited (today: POST /auth/login).
+    ThrottlerModule.forRootAsync({
+      inject: [RedisService],
+      useFactory: (redis: RedisService) => ({
+        throttlers: [{ ttl: 60_000, limit: 5 }],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
   ],
   providers: [
     // Global guards run in THIS order for every request:
