@@ -93,6 +93,9 @@ model Ticket {
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+  // When the ticket was CLOSED (null while it is not closed).
+  // Used for the dashboard's average resolution time.
+  closedAt   DateTime?
   category   Category? @relation(fields: [categoryId], references: [id])
   categoryId Int?
 

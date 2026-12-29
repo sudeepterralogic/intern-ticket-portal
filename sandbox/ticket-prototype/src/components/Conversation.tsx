@@ -8,6 +8,8 @@ type Props = {
   ticket: Ticket;
   // Called with the updated ticket after a reply (its status has changed)
   onTicketChange: (ticket: Ticket) => void;
+  // Newer replies from a live (socket) update, e.g. someone else replied
+  liveReplies?: TicketReply[] | null;
 };
 
 const MAX_LENGTH = 2000; // same limit as the backend DTO
@@ -15,7 +17,7 @@ const MAX_LENGTH = 2000; // same limit as the backend DTO
 // The replies on a ticket + a box to add one.
 //   GET  /tickets/:ticketNumber          -> loads the replies
 //   POST /tickets/:ticketNumber/replies  -> adds one (backend moves the status)
-function Conversation({ ticket, onTicketChange }: Props) {
+function Conversation({ ticket, onTicketChange, liveReplies }: Props) {
   const [replies, setReplies] = useState<TicketReply[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -49,6 +51,15 @@ function Conversation({ ticket, onTicketChange }: Props) {
       cancelled = true;
     };
   }, [ticket.ticketNumber]);
+
+  // A live update brought newer replies -> show them (no "Loading…" flicker)
+  useEffect(() => {
+    if (liveReplies) {
+      setReplies(liveReplies);
+      setLoading(false);
+      setLoadError(null);
+    }
+  }, [liveReplies]);
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();

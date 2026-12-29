@@ -128,6 +128,7 @@ export const TicketScalarFieldEnum = {
   toDate: 'toDate',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
+  closedAt: 'closedAt',
   categoryId: 'categoryId'
 } as const
 

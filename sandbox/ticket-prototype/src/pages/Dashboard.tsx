@@ -1,10 +1,12 @@
-import type { Ticket, TicketStatus } from "../types/ticket";
+import type { Ticket, TicketStatus, UserRole } from "../types/ticket";
 import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
 import { Person } from "../components/Avatar";
 import Icon, { type IconName } from "../components/Icon";
+import LiveDashboard from "../components/LiveDashboard";
 
 type Props = {
   tickets: Ticket[];
+  role: UserRole;
   onSelect: (ticket: Ticket) => void;
 };
 
@@ -21,7 +23,12 @@ const COLUMNS: { title: string; statuses: TicketStatus[]; icon: IconName; tone: 
   { title: "Closed", statuses: ["Closed"], icon: "closed", tone: "success" },
 ];
 
-function Dashboard({ tickets, onSelect }: Props) {
+function Dashboard({ tickets, role, onSelect }: Props) {
+  // Admin: live numbers from GET /api/dashboard (all tickets, with a date filter).
+  // User / Agent: the API is Admin-only, so they keep the cards counted from
+  // the tickets they can see.
+  const isAdmin = role === "Admin";
+
   const inColumn = (statuses: TicketStatus[]) =>
     tickets.filter((t) => statuses.includes(t.status));
 
@@ -40,23 +47,33 @@ function Dashboard({ tickets, onSelect }: Props) {
       <div className="page-header">
         <div>
           <h1>Dashboard</h1>
-          <p className="page-subtitle">An overview of every ticket you can see.</p>
+          <p className="page-subtitle">
+            {isAdmin
+              ? "Live ticket numbers for the dates you pick."
+              : "An overview of every ticket you can see."}
+          </p>
         </div>
       </div>
 
-      <div className="stat-grid">
-        {stats.map((stat) => (
-          <div className="stat-card" key={stat.label}>
-            <span className={`stat-icon tone-${stat.tone}`}>
-              <Icon name={stat.icon} size={20} />
-            </span>
-            <div>
-              <p className="stat-label">{stat.label}</p>
-              <p className="stat-value">{stat.value}</p>
+      {isAdmin ? (
+        <LiveDashboard />
+      ) : (
+        <div className="stat-grid">
+          {stats.map((stat) => (
+            <div className="stat-card" key={stat.label}>
+              <span className={`stat-icon tone-${stat.tone}`}>
+                <Icon name={stat.icon} size={20} />
+              </span>
+              <div>
+                <p className="stat-label">{stat.label}</p>
+                <p className="stat-value">{stat.value}</p>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
+
+      {isAdmin && <h2 className="board-heading">All tickets by status</h2>}
 
       <div className="board">
         {COLUMNS.map((column) => {

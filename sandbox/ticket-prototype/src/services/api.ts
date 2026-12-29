@@ -2,10 +2,14 @@
 import type {
   AuditLogFilters,
   AuditLogPage,
+  AutoCloseMonitor,
+  DashboardStats,
+  DateRange,
   Category,
   CreateTicketInput,
   CreateUserInput,
   ManagedUser,
+  NotificationList,
   Ticket,
   TicketAttachment,
   TicketDatesInput,
@@ -408,6 +412,15 @@ export async function deleteUser(id: number): Promise<void> {
   await http.delete(`/users/${id}`);
 }
 
+// ---------- Dashboard (Admin) ----------
+
+// GET /dashboard?from=2026-12-02&to=2026-12-08
+// -> live numbers for tickets created in that period (cached 60 s on the backend)
+export async function getDashboard(range: DateRange): Promise<DashboardStats> {
+  const { data } = await http.get<DashboardStats>('/dashboard', { params: range });
+  return data;
+}
+
 // ---------- Audit log (Admin) ----------
 
 // GET /audit-logs?userId=1&action=UPDATE&from=2026-12-01&to=2026-12-01&page=1&limit=20
@@ -415,5 +428,38 @@ export async function deleteUser(id: number): Promise<void> {
 // axios builds the "?..." part from `params` and leaves out undefined values.
 export async function getAuditLogs(filters: AuditLogFilters): Promise<AuditLogPage> {
   const { data } = await http.get<AuditLogPage>('/audit-logs', { params: filters });
+  return data;
+}
+
+// ---------- Notifications (the bell, every logged-in user) ----------
+
+// GET /notifications -> MY 20 newest notifications + how many are unread
+export async function getNotifications(): Promise<NotificationList> {
+  const { data } = await http.get<NotificationList>('/notifications');
+  return data;
+}
+
+// ---------- Auto-close job monitor (every logged-in user) ----------
+
+// GET /jobs/auto-close -> settings, next run time, the 20 newest runs
+export async function getAutoCloseMonitor(): Promise<AutoCloseMonitor> {
+  const { data } = await http.get<AutoCloseMonitor>('/jobs/auto-close');
+  return data;
+}
+
+// POST /tickets/auto-close/run (Admin) -> { closed: 2 }  ("Run now" button)
+export async function runAutoCloseNow(): Promise<number> {
+  const { data } = await http.post<{ closed: number }>('/tickets/auto-close/run');
+  return data.closed;
+}
+
+// "WAITING_ON_USER" -> "Waiting on User" (for pages that show API values)
+export function statusLabelFromApi(value: string): string {
+  return STATUS_LABELS[value] ?? value;
+}
+
+// POST /notifications/:id/read -> { id, unreadCount } (the new unread number)
+export async function markNotificationRead(id: number): Promise<{ id: number; unreadCount: number }> {
+  const { data } = await http.post<{ id: number; unreadCount: number }>(`/notifications/${id}/read`);
   return data;
 }

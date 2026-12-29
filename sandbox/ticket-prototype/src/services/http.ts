@@ -23,6 +23,11 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+// The current access token (the socket sends it when it connects)
+export function getAccessToken() {
+  return accessToken;
+}
+
 // ---------- Normalised errors ----------
 //
 // Every failed request rejects with an ApiError, so callers only ever deal

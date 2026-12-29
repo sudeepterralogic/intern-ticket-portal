@@ -1,4 +1,7 @@
-import type { Ticket, TicketStatus, UserRole } from "../types/ticket";
+import { useEffect, useRef, useState } from "react";
+import type { Ticket, TicketReply, TicketStatus, UserRole } from "../types/ticket";
+import { getTicketWithReplies } from "../services/api";
+import { getSocket } from "../services/socket";
 import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
 import AssignSelect, { type AgentsState } from "../components/AssignSelect";
 import StatusSelect from "../components/StatusSelect";
@@ -30,6 +33,50 @@ function TicketDetails({
   onBack,
 }: Props) {
   const currentUserId = useAppSelector(selectCurrentUser)?.id;
+
+  // Replies loaded after a live update (null = Conversation loads its own)
+  const [liveReplies, setLiveReplies] = useState<TicketReply[] | null>(null);
+
+  // Keep the latest onTicketChange without re-running the effect below
+  const onTicketChangeRef = useRef(onTicketChange);
+  useEffect(() => {
+    onTicketChangeRef.current = onTicketChange;
+  });
+
+  // LIVE UPDATES: join this ticket's socket room; when the server says
+  // "ticket-updated" (someone changed the status or replied), load the
+  // ticket again and show it - no page refresh needed.
+  useEffect(() => {
+    const socket = getSocket();
+    const ticketNumber = ticket.ticketNumber;
+    let active = true;
+
+    // Join now, and again after a reconnect (rooms are lost on disconnect)
+    const join = () => socket.emit("join-ticket", ticketNumber);
+    if (socket.connected) join();
+    socket.on("connect", join);
+
+    const onUpdated = (event: { ticketNumber: string }) => {
+      if (event.ticketNumber !== ticketNumber) return;
+      getTicketWithReplies(ticketNumber)
+        .then(({ ticket: fresh, replies }) => {
+          if (!active) return;
+          onTicketChangeRef.current(fresh); // status badge, details, ticket list
+          setLiveReplies(replies); // conversation
+        })
+        .catch(() => undefined); // keep showing what we have
+    };
+    socket.on("ticket-updated", onUpdated);
+
+    // Leaving the page: leave the room and remove OUR listeners only
+    return () => {
+      active = false;
+      socket.emit("leave-ticket", ticketNumber);
+      socket.off("connect", join);
+      socket.off("ticket-updated", onUpdated);
+      setLiveReplies(null);
+    };
+  }, [ticket.ticketNumber]);
   // Same rule as the backend: Admin, or the Agent assigned to this ticket
   const canUpdateStatus =
     role === "Admin" ||
@@ -61,7 +108,11 @@ function TicketDetails({
 
           <Attachments ticket={ticket} />
 
-          <Conversation ticket={ticket} onTicketChange={onTicketChange} />
+          <Conversation
+            ticket={ticket}
+            onTicketChange={onTicketChange}
+            liveReplies={liveReplies}
+          />
         </div>
 
         <aside className="card details-side">

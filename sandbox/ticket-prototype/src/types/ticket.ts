@@ -131,3 +131,63 @@ export type AuditLogFilters = {
   page?: number;
   limit?: number;
 };
+
+// ---------- Dashboard (GET /api/dashboard, Admin only) ----------
+
+// A period of whole days, e.g. { from: "2026-12-02", to: "2026-12-08" }
+export type DateRange = { from: string; to: string };
+
+// What GET /api/dashboard?from=&to= returns (numbers for tickets CREATED in the period)
+export type DashboardStats = {
+  from: string;
+  to: string;
+  totalTickets: number;
+  byStatus: Record<string, number>;   // { OPEN: 9, IN_PROGRESS: 3, ..., CLOSED: 6 }
+  byPriority: Record<string, number>; // { LOW: 5, MEDIUM: 11, HIGH: 2 }
+  perDay: { date: string; count: number }[]; // one entry per day, from -> to
+  avgResolution: { hours: number | null; closedTickets: number };
+  generatedAt: string;
+};
+
+// ---------- Notifications (the bell) ----------
+
+// One bell item, as GET /api/notifications and the socket "notification" event send it
+export type AppNotification = {
+  id: number;
+  type: 'status' | 'reply' | 'auto-close';
+  message: string;         // "abc changed TK-000017 to In Progress"
+  readAt: string | null;   // null = unread
+  createdAt: string;
+  ticketId: number;        // used for the link /tickets/:id
+  ticketNumber: string;
+};
+
+// ---------- Auto-close job monitor (GET /jobs/auto-close) ----------
+
+export type AutoCloseRun = {
+  id: number;
+  trigger: 'cron' | 'manual';   // the 15-min timer, or an Admin's "Run now"
+  startedAt: string;
+  finishedAt: string | null;    // null = still running
+  closedCount: number;          // Admin: all; User/Agent: only their tickets
+  tickets: { id: number; ticketNumber: string; previousStatus: string }[];
+  failed: boolean;
+  error: string | null;         // Admin only
+};
+
+export type AutoCloseMonitor = {
+  settings: {
+    checkEveryMinutes: number;  // 15
+    closeAfterMinutes: number;  // e.g. 30
+    closeAfterText: string;     // "30 minute(s)"
+    statuses: string[];         // ["WAITING_ON_USER", "WAITING_ON_ADMIN"]
+  };
+  nextRunAt: string | null;
+  scope: 'all' | 'mine';
+  runs: AutoCloseRun[];         // newest first (max 20)
+};
+
+export type NotificationList = {
+  items: AppNotification[]; // newest first (max 20)
+  unreadCount: number;
+};

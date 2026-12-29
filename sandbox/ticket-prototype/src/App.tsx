@@ -37,6 +37,8 @@ import {
   getAssignableAgents,
 } from "./services/api";
 
+import { connectSocket, disconnectSocket } from "./services/socket";
+
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import CreateTicket from "./pages/CreateTicket";
@@ -52,8 +54,9 @@ import Icon from "./components/Icon";
 
 import PrivateRoute from "./components/PrivateRoute";
 import PermissionRoute from "./components/PermissionRoute";
+import AutoCloseMonitor from "./pages/AutoCloseMonitor";
 
-type Page = "dashboard" | "tickets" | "create" | "details" | "users" | "audit";
+type Page = "dashboard" | "tickets" | "create" | "details" | "users" | "audit" | "autoclose";
 
 // Layout for all protected pages
 function AppLayout({
@@ -180,6 +183,8 @@ function App() {
       setPage("users");
     } else if (path === "/audit-logs") {
       setPage("audit");
+    } else if (path === "/auto-close") {
+      setPage("autoclose");
     }
   }, [location.pathname]);
 
@@ -192,6 +197,7 @@ function App() {
       details: "/tickets",
       users: "/users",
       audit: "/audit-logs",
+      autoclose: "/auto-close",
     };
 
     navigate(paths[nextPage]);
@@ -201,6 +207,15 @@ function App() {
   useEffect(() => {
     dispatch(restoreSession());
   }, [dispatch]);
+
+  // Real-time socket: ONE per tab, open while logged in (services/socket.ts)
+  useEffect(() => {
+    if (isLoggedIn) {
+      connectSocket();
+    } else {
+      disconnectSocket();
+    }
+  }, [isLoggedIn]);
 
   // Load tickets after login
   useEffect(() => {
@@ -473,6 +488,7 @@ function App() {
             element={
               <Dashboard
                 tickets={tickets}
+                role={role}
                 onSelect={selectTicket}
               />
             }
@@ -558,6 +574,12 @@ function App() {
                 onBack={() => navigate("/tickets")}
               />
             }
+          />
+
+          {/* Auto-close monitor: every role (the backend filters per user) */}
+          <Route
+            path="/auto-close"
+            element={<AutoCloseMonitor role={role} />}
           />
 
           {/* Only Admin can open Users and the Audit Log
