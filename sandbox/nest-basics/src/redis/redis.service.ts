@@ -64,6 +64,29 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  // Counter for rate limiting: add 1 to `key` and return the new count
+  // and how many ms are left before Redis deletes the key.
+  // The first hit starts the clock (`ttlMs`), so the count resets by itself.
+  // null = Redis is down (the caller decides what to do).
+  async hit(
+    key: string,
+    ttlMs: number,
+  ): Promise<{ count: number; msLeft: number } | null> {
+    try {
+      const count = await this.client.incr(key); // 1, 2, 3...
+      let msLeft = await this.client.pttl(key); // -1 = key has no expiry yet
+
+      if (count === 1 || msLeft < 0) {
+        await this.client.pexpire(key, ttlMs);
+        msLeft = ttlMs;
+      }
+
+      return { count, msLeft };
+    } catch {
+      return null;
+    }
+  }
+
   // Delete EVERY key that starts with `prefix:` (e.g. all saved dashboard ranges).
   // SCAN walks the keys in small batches, so Redis is never blocked.
   async delByPrefix(prefix: string): Promise<void> {

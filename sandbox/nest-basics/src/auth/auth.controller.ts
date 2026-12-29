@@ -7,8 +7,10 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
 import { AuthService, type AuthResult } from './auth.service.js';
@@ -42,7 +44,10 @@ export class AuthController {
   }
 
   // POST /api/auth/login -> 200 + access token, refresh token in cookie
+  // Rate limited: 5 tries per minute per IP (any result counts),
+  // the 6th -> 429 Too Many Requests. Counts live in Redis (see app.module.ts).
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(

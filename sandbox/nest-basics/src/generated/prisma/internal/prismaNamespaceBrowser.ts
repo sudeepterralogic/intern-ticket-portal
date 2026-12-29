@@ -55,6 +55,8 @@ export const ModelName = {
   RefreshToken: 'RefreshToken',
   Category: 'Category',
   Ticket: 'Ticket',
+  Notification: 'Notification',
+  JobRun: 'JobRun',
   TicketReply: 'TicketReply',
   TicketAttachment: 'TicketAttachment',
   AuditLog: 'AuditLog'
@@ -133,6 +135,34 @@ export const TicketScalarFieldEnum = {
 } as const
 
 export type TicketScalarFieldEnum = (typeof TicketScalarFieldEnum)[keyof typeof TicketScalarFieldEnum]
+
+
+export const NotificationScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  ticketId: 'ticketId',
+  type: 'type',
+  message: 'message',
+  readAt: 'readAt',
+  createdAt: 'createdAt'
+} as const
+
+export type NotificationScalarFieldEnum = (typeof NotificationScalarFieldEnum)[keyof typeof NotificationScalarFieldEnum]
+
+
+export const JobRunScalarFieldEnum = {
+  id: 'id',
+  jobName: 'jobName',
+  trigger: 'trigger',
+  triggeredById: 'triggeredById',
+  startedAt: 'startedAt',
+  finishedAt: 'finishedAt',
+  closedCount: 'closedCount',
+  closedTickets: 'closedTickets',
+  error: 'error'
+} as const
+
+export type JobRunScalarFieldEnum = (typeof JobRunScalarFieldEnum)[keyof typeof JobRunScalarFieldEnum]
 
 
 export const TicketReplyScalarFieldEnum = {
@@ -236,20 +266,12 @@ export const TicketOrderByRelevanceFieldEnum = {
 export type TicketOrderByRelevanceFieldEnum = (typeof TicketOrderByRelevanceFieldEnum)[keyof typeof TicketOrderByRelevanceFieldEnum]
 
 
-export const TicketReplyOrderByRelevanceFieldEnum = {
+export const NotificationOrderByRelevanceFieldEnum = {
+  type: 'type',
   message: 'message'
 } as const
 
-export type TicketReplyOrderByRelevanceFieldEnum = (typeof TicketReplyOrderByRelevanceFieldEnum)[keyof typeof TicketReplyOrderByRelevanceFieldEnum]
-
-
-export const TicketAttachmentOrderByRelevanceFieldEnum = {
-  originalName: 'originalName',
-  storedName: 'storedName',
-  mimeType: 'mimeType'
-} as const
-
-export type TicketAttachmentOrderByRelevanceFieldEnum = (typeof TicketAttachmentOrderByRelevanceFieldEnum)[keyof typeof TicketAttachmentOrderByRelevanceFieldEnum]
+export type NotificationOrderByRelevanceFieldEnum = (typeof NotificationOrderByRelevanceFieldEnum)[keyof typeof NotificationOrderByRelevanceFieldEnum]
 
 
 export const JsonNullValueFilter = {
@@ -267,6 +289,31 @@ export const QueryMode = {
 } as const
 
 export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
+
+
+export const JobRunOrderByRelevanceFieldEnum = {
+  jobName: 'jobName',
+  trigger: 'trigger',
+  error: 'error'
+} as const
+
+export type JobRunOrderByRelevanceFieldEnum = (typeof JobRunOrderByRelevanceFieldEnum)[keyof typeof JobRunOrderByRelevanceFieldEnum]
+
+
+export const TicketReplyOrderByRelevanceFieldEnum = {
+  message: 'message'
+} as const
+
+export type TicketReplyOrderByRelevanceFieldEnum = (typeof TicketReplyOrderByRelevanceFieldEnum)[keyof typeof TicketReplyOrderByRelevanceFieldEnum]
+
+
+export const TicketAttachmentOrderByRelevanceFieldEnum = {
+  originalName: 'originalName',
+  storedName: 'storedName',
+  mimeType: 'mimeType'
+} as const
+
+export type TicketAttachmentOrderByRelevanceFieldEnum = (typeof TicketAttachmentOrderByRelevanceFieldEnum)[keyof typeof TicketAttachmentOrderByRelevanceFieldEnum]
 
 
 export const AuditLogOrderByRelevanceFieldEnum = {

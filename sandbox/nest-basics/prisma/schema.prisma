@@ -28,6 +28,7 @@ model User {
   attachments     TicketAttachment[] @relation("AttachmentUploader")
   auditLogs       AuditLog[] @relation("AuditUser")
   refreshTokens   RefreshToken[]
+  notifications   Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -104,6 +105,54 @@ model Ticket {
 
   // Files attached to this ticket
   attachments TicketAttachment[]
+
+  // Bell notifications about this ticket
+  notifications Notification[]
+}
+
+// One item in a user's notification bell, e.g. "abc replied on TK-000017".
+// Created when a ticket's status changes or it gets a reply, for the people
+// on the ticket (creator, assigned agent) except the person who did it.
+model Notification {
+  id Int @id @default(autoincrement())
+
+  // Who sees it. Deleting the user deletes their notifications.
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Which ticket it is about. Deleting the ticket deletes them too.
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  type    String @db.VarChar(20) // "status" or "reply"
+  message String @db.VarChar(255)
+
+  // null = unread
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+// One row per run of a scheduled job (e.g. the auto-close job every 15 min).
+// Shown on the "Auto-close monitor" page.
+model JobRun {
+  id      Int    @id @default(autoincrement())
+  jobName String @db.VarChar(50) // "auto-close"
+
+  trigger       String @db.VarChar(10) // "cron" (the timer) or "manual" (Run now)
+  triggeredById Int? // the Admin who clicked "Run now" (null for the timer)
+
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  closedCount   Int   @default(0)
+  // [{ id, ticketNumber, status, createdById, assignedToId }] of the closed tickets
+  closedTickets Json?
+
+  error String? @db.VarChar(255) // set if the run failed
+
+  @@index([jobName, startedAt])
 }
 
 // One message in a ticket's conversation

@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -27,10 +28,22 @@ import {
   statusAfterCustomerReply,
 } from './ticket-status.js';
 import { UPLOAD_DIR } from './attachment-rules.js';
+import { canViewTicket } from './ticket-access.js';
+import { TicketsGateway } from './tickets.gateway.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+
+// IN_PROGRESS -> "In Progress" (for notification messages)
+const statusLabel = (status: string) =>
+  status
+    .toLowerCase()
+    .split('_')
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(' ');
 import { UserRole } from '../users/user-role.enum.js';
 
 type AuthenticatedUser = {
   id: number;
+  username: string; // shown as "updatedBy" in the real-time event
   role: UserRole;
 };
 
@@ -98,10 +111,45 @@ const ticketWithReplies = {
 
 @Injectable()
 export class TicketsService {
+  private readonly logger = new Logger('TicketsService');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    // Pushes "ticket-updated" to everyone watching the ticket (Socket.io)
+    private readonly gateway: TicketsGateway,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  // Bell notifications for the people on the ticket (creator + assigned agent),
+  // NOT for the person who made the change. Saved in the database, then pushed
+  // live to each person's "user:<id>" socket room.
+  // Never throws: the ticket change is already saved, a failed notification
+  // must not turn it into an error.
+  private async notifyPeople(
+    ticket: { id: number; createdById: number; assignedToId: number | null },
+    actor: AuthenticatedUser,
+    type: 'status' | 'reply',
+    message: string,
+  ) {
+    const userIds = [...new Set([ticket.createdById, ticket.assignedToId])].filter(
+      (id): id is number => id !== null && id !== actor.id,
+    );
+    if (userIds.length === 0) return;
+
+    try {
+      const saved = await this.notifications.createForUsers(userIds, {
+        ticketId: ticket.id,
+        type,
+        message,
+      });
+      for (const { userId, notification } of saved) {
+        this.gateway.emitToUser(userId, 'notification', notification);
+      }
+    } catch (error) {
+      this.logger.warn(`Could not create notifications: ${String(error)}`);
+    }
+  }
 
   // A ticket changed -> the saved dashboard numbers are old now.
   // Delete them for EVERY date range; the next GET /dashboard counts again.
@@ -365,6 +413,25 @@ export class TicketsService {
     });
 
     await this.clearDashboardCache();
+
+    // Saved -> tell everyone in room ticket:<number> (real time)
+    this.gateway.emitTicketUpdated({
+      ticketNumber: updated.ticketNumber,
+      type: 'status',
+      status: updated.status,
+      reply: null,
+      updatedBy: { id: user.id, name: user.username },
+      at: new Date().toISOString(),
+    });
+
+    // Bell: "abc changed TK-000017 to In Progress"
+    await this.notifyPeople(
+      ticket,
+      user,
+      'status',
+      `${user.username} changed ${updated.ticketNumber} to ${statusLabel(updated.status)}`,
+    );
+
     return updated;
   }
 
@@ -409,7 +476,7 @@ export class TicketsService {
     }
 
     // Save the reply AND change the status together (all or nothing)
-    await this.prisma.$transaction([
+    const [savedReply] = await this.prisma.$transaction([
       this.prisma.ticketReply.create({
         data: {
           ticketId: ticket.id,
@@ -424,6 +491,28 @@ export class TicketsService {
     ]);
 
     await this.clearDashboardCache();
+
+    // Saved -> tell everyone in room ticket:<number> (real time)
+    this.gateway.emitTicketUpdated({
+      ticketNumber: ticket.ticketNumber,
+      type: 'reply',
+      status: newStatus,
+      reply: {
+        id: savedReply.id,
+        message: savedReply.message,
+        author: user.username,
+      },
+      updatedBy: { id: user.id, name: user.username },
+      at: new Date().toISOString(),
+    });
+
+    // Bell: "abc replied on TK-000017"
+    await this.notifyPeople(
+      ticket,
+      user,
+      'reply',
+      `${user.username} replied on ${ticket.ticketNumber}`,
+    );
 
     // Return the ticket with all its replies
     return this.getTicket(ticketNumber);
@@ -661,15 +750,8 @@ export class TicketsService {
     ticket: { createdById: number; assignedToId: number | null },
     user: AuthenticatedUser,
   ) {
-    const isAdmin = user.role === UserRole.ADMIN;
-
-    const isCreator = ticket.createdById === user.id;
-
-    const isAssignedAgent =
-      user.role === UserRole.AGENT &&
-      ticket.assignedToId === user.id;
-
-    if (!isAdmin && !isCreator && !isAssignedAgent) {
+    // Same rule the socket gateway uses (see ticket-access.ts)
+    if (!canViewTicket(ticket, user)) {
       throw new ForbiddenException(
         'You cannot view this ticket',
       );

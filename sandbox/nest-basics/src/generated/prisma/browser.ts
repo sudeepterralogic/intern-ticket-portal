@@ -38,6 +38,16 @@ export type Category = Prisma.CategoryModel
  */
 export type Ticket = Prisma.TicketModel
 /**
+ * Model Notification
+ * 
+ */
+export type Notification = Prisma.NotificationModel
+/**
+ * Model JobRun
+ * 
+ */
+export type JobRun = Prisma.JobRunModel
+/**
  * Model TicketReply
  * 
  */

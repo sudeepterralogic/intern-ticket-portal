@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 
 import { TicketsService } from './tickets.service.js';
+import { AutoCloseJob } from './auto-close.job.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 import { UpdateTicketDto } from './dto/update-ticket.dto.js';
 import { UpdateStatusDto } from './dto/update-status.dto.js';
@@ -36,7 +37,17 @@ import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.
 export class TicketsController {
   constructor(
     private readonly ticketsService: TicketsService,
+    private readonly autoCloseJob: AutoCloseJob,
   ) {}
+
+  // POST /tickets/auto-close/run (Admin) -> { closed: 2 }
+  // Runs the 15-minute auto-close job right now (same code as the cron),
+  // so it can be tested without waiting.
+  @Post('auto-close/run')
+  @Roles(UserRole.ADMIN)
+  async runAutoClose(@AuthUser() user: AuthenticatedUser) {
+    return { closed: await this.autoCloseJob.closeStaleTickets('manual', user.id) };
+  }
 
   // Users raise tickets; Admin can too. Agents only work on them.
   @Post()
