@@ -17,6 +17,8 @@ function Sidebar({ page, role, onNavigate }: Props) {
     ...(role !== "Agent"
       ? [{ id: "create", label: "Create Ticket", icon: "plus" } as MenuItem]
       : []),
+    // Every role: watch the auto-close job (cron)
+    { id: "autoclose", label: "Auto-close", icon: "history" },
     // Admin only (same rule as the /users and /audit-logs routes)
     ...(role === "Admin"
       ? [

@@ -1,6 +1,7 @@
 import type { UserRole } from "../types/ticket";
 import Avatar from "./Avatar";
 import Icon from "./Icon";
+import NotificationBell from "./NotificationBell";
 import { RoleBadge } from "./StatusBadge";
 
 type Props = {
@@ -25,6 +26,8 @@ function Header({ username, role, onLogout }: Props) {
       </div>
 
       <div className="header-right">
+        <NotificationBell />
+
         <div className="header-user">
           <Avatar name={username} size={34} />
           <RoleBadge role={role} />
